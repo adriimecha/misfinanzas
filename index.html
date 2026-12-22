@@ -20,6 +20,8 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,
 input[type=password]{font-size:17px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 button.primary{font-size:17px;padding:14px;border:0;border-radius:14px;background:var(--acc);color:#04210f;font-weight:600}
 #err{color:var(--neg);min-height:20px;font-size:14px}
+.rem{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+#forget{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:10px;z-index:5;border:0;border-radius:14px;padding:6px 10px;font-size:12px;background:color-mix(in srgb,var(--card) 80%,transparent);color:var(--mut)}
 #app{display:none;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 90px)}
 h2{margin:4px 2px 12px;font-size:26px} .sub{color:var(--mut);font-size:12px;margin:-8px 2px 14px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -37,9 +39,11 @@ nav button span{font-size:22px} nav button.on{color:var(--acc)}
 </style></head><body>
 <div id="lock"><div style="font-size:54px">🔒</div><h1>Mis finanzas</h1>
 <form id="f"><input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Contraseña" required>
+<label class="rem"><input type="checkbox" id="rem" checked> Recordar en este dispositivo</label>
 <button class="primary" type="submit">Desbloquear</button><div id="err"></div></form></div>
 
 <div id="app">
+ <button id="forget" type="button">🔒 Olvidar clave / Bloquear</button>
  <section class="tab on" id="t-resumen"><h2>Resumen</h2><div class="sub" id="gen"></div>
   <div class="grid" id="kpis"></div>
   <div class="card"><div class="lbl" id="catTitle"></div><div id="pCat" class="plot"></div></div></section>
@@ -52,7 +56,7 @@ nav button span{font-size:22px} nav button.on{color:var(--acc)}
 </div>
 <script src="plotly.min.js"></script>
 <script>
-const ENC = {"v": 1, "iter": 600000, "salt": "ofN/LBDs+shBCM9eL6TLOA==", "iv": "Ub8uiomuZX5I8gQF", "ct": "oFtl5Wwm/PMV5LXWrU8ajdoFW+vwkQdp1erT+5e54QdpGbWRhnKhBFkRV+bbX+JV1dspFU2wUnPK9tX4v7WgS0SJXAi3K5uuM1rwcuFEApINnKsqmOP2GKfoS8JCdeKN9lu2sD3dgYRqvbv577rC+v5mPYiG1odVAokx/k+Xmm3PTZ+RFrbseVoAK8XIP8horavn32+srdF2J/dvCe1yZWa+Ly0T02saWf2zdqkr1rgOBBfAqkSeBM8NQFoiwrIYBLUZBBIeKNQQYJFw6iUHqvyyoUi8MhbCuT5ts0c2u+dLmAlag/wkeDBTcRUgyMw+pjWEIwEZj1GPOzb6EnbIr3JGveFMm36bmLDD8LP0X/9e5xt/Cp4kc9ZTTTQMejZzFmJTwCxi08IPND7pLlM="};
+const ENC = {"v": 1, "iter": 600000, "salt": "5IiuH42RK3Ci5+jeR+XopA==", "iv": "hVfaid+YE0nI1/JN", "ct": "sJ82rxVjP2wkoshSjZjTv5ukfyQIO6QEWiXDclcpahTePnf8s5wqNBDCx9QHQ30yxXpRN4X7LMXKuCaABGNBFcgpnJ/rAs9i3r0FTU5UdTk0S2+1X+TxBDviGUVBhKPbNUyPFY22QkrhVRoEOw7/S/wjjx2MwaxeeiiHQnd0Yn50fsNwFFd4LppVkE+AHPV00WKsujgBiqFjjKwG4XF/LZOLtIYbOqV4odq0D7g6ju40Gvsf2cQ6vn/3I8Xe+lFq8hMW6+Q3OO/5HKbj/VwG7apxAO0EnqhFVyICkiQfp6dOu/ahtrHh1OFS6qz67VGCmbVsJl8rgsaxfJXZCYf+lL9PXYYM9uwt0W4gfHExFv2evhaRmpBlNOPny12DF1/1ElWALJLz4QKn6tNEvuo="};
 const $ = s => document.querySelector(s);
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const eur = n => n == null ? '—' : new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
@@ -66,12 +70,25 @@ async function decrypt(pw){
   const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(ENC.iv)}, key, b64(ENC.ct));
   return JSON.parse(new TextDecoder().decode(pt));
 }
+const KEY = 'finance_pwa_key';
+function open(){ $('#lock').style.display = 'none'; $('#app').style.display = 'block'; render(); show('resumen'); }
 $('#f').addEventListener('submit', async e => {
   e.preventDefault(); $('#err').textContent = '';
-  try { D = await decrypt($('#pw').value); }
+  const pw = $('#pw').value;
+  try { D = await decrypt(pw); }
   catch(_) { $('#err').textContent = 'Contraseña incorrecta'; return; }
-  $('#lock').style.display = 'none'; $('#app').style.display = 'block'; render(); show('resumen');
+  if ($('#rem').checked) localStorage.setItem(KEY, pw);
+  open();
 });
+$('#forget').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+// Auto-desbloqueo con la clave recordada; si falla (p.ej. cambió MOBILE_PASSWORD) se borra y se muestra el login
+(async () => {
+  const saved = localStorage.getItem(KEY);
+  if (!saved) return;
+  $('#lock').style.display = 'none';
+  try { D = await decrypt(saved); open(); }
+  catch(_) { localStorage.removeItem(KEY); $('#lock').style.display = 'flex'; }
+})();
 
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const lay = () => ({paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', font:{color:css('--fg')},
