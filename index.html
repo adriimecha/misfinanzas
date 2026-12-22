@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzas">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Mis finanzas</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--fg:#0e1620;--mut:#6b7686;--acc:#0b8f4d;--neg:#d6453d;--bar:#e4e8ee;--line:#e8ebf0}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0f14;--card:#151b23;--fg:#eef2f7;--mut:#8a96a6;--acc:#3ddc84;--neg:#ff6b61;--bar:#263040;--line:#222b37}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text",Helvetica,Arial,sans-serif}
+#lock{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:var(--bg);z-index:10}
+#lock h1{margin:0;font-size:22px} #lock form{display:flex;flex-direction:column;gap:12px;width:100%;max-width:320px}
+input[type=password]{font-size:17px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button.primary{font-size:17px;padding:14px;border:0;border-radius:14px;background:var(--acc);color:#04210f;font-weight:600}
+#err{color:var(--neg);min-height:20px;font-size:14px}
+#app{display:none;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 90px)}
+h2{margin:4px 2px 12px;font-size:26px} .sub{color:var(--mut);font-size:12px;margin:-8px 2px 14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px #0002}
+.grid .card{margin:0} .lbl{font-size:12px;color:var(--mut)} .val{font-size:21px;font-weight:650;margin-top:4px;letter-spacing:-.3px}
+.hero{grid-column:1/-1;background:linear-gradient(135deg,#0b8f4d,#0a6b3a);color:#fff}.hero .lbl{color:#d6f5e3}.hero .val{font-size:34px}
+.pos{color:var(--acc)}.neg{color:var(--neg)}
+.bar{height:10px;border-radius:6px;background:var(--bar);overflow:hidden;margin:10px 0 6px}.bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.row{display:flex;justify-content:space-between;align-items:baseline}.small{font-size:13px;color:var(--mut)}
+.tab{display:none}.tab.on{display:block}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:10px 0 8px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button span{font-size:22px} nav button.on{color:var(--acc)}
+.plot{width:100%;height:280px}
+</style></head><body>
+<div id="lock"><div style="font-size:54px">🔒</div><h1>Mis finanzas</h1>
+<form id="f"><input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Contraseña" required>
+<button class="primary" type="submit">Desbloquear</button><div id="err"></div></form></div>
+
+<div id="app">
+ <section class="tab on" id="t-resumen"><h2>Resumen</h2><div class="sub" id="gen"></div>
+  <div class="grid" id="kpis"></div>
+  <div class="card"><div class="lbl" id="catTitle"></div><div id="pCat" class="plot"></div></div></section>
+ <section class="tab" id="t-huchas"><h2>Huchas</h2><div id="buckets"></div></section>
+ <section class="tab" id="t-patrimonio"><h2>Patrimonio</h2><div class="grid" id="pk"></div>
+  <div class="card"><div class="lbl">Evolución mensual</div><div id="pHist" class="plot"></div></div>
+  <div id="funds"></div></section>
+ <nav><button data-t="resumen" class="on"><span>📊</span>Resumen</button>
+ <button data-t="huchas"><span>🐷</span>Huchas</button><button data-t="patrimonio"><span>📈</span>Patrimonio</button></nav>
+</div>
+<script src="plotly.min.js"></script>
+<script>
+const ENC = {"v": 1, "iter": 600000, "salt": "9SfEmJVyVt9/pVeNq/zS/w==", "iv": "x4lo4pTjr6ZoMiC2", "ct": "3UDcMsmHkLxetpaG4faqSHWuiLDQWHPsYqDmZ/Gbeo19v456CPMSg6vQ+gNIc4JJs4FrQEChmq6/a/C30H02CFtGSo+PaN1RvPFntf3INIQMNmatSVH3Cbr2L8yC+09RKtbp9SnhRO88Z9RpRx0rCYO1kl2V2pP3n8SGoYuiG0kyuWbDyNFcoDBnS+nRZHV/hI2Bf8vVEjLbj6nRIGxx6b/+LYlvrlQmGb3Ube6M5rM2wKEG08kgEzJomka9+gWRESO2RHIMYNklTCfDpe67SXFwC9tPuSwAK8YbL0ViyTpvIYEkYS47BjSyjW8TNQOQJeobsZaToVucylmwGcGDZQxQD/OldZo8rniAV8nrLNKmYwueqkCxm0E0AczgDuI0wD6cqZXg04j187R3WQw="};
+const $ = s => document.querySelector(s);
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const eur = n => n == null ? '—' : new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
+const pct = n => n == null ? '—' : (n>=0?'+':'') + n.toFixed(1).replace('.',',') + ' %';
+let D = null;
+
+async function decrypt(pw){
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(ENC.salt), iterations:ENC.iter, hash:'SHA-256'},
+    km, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(ENC.iv)}, key, b64(ENC.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+$('#f').addEventListener('submit', async e => {
+  e.preventDefault(); $('#err').textContent = '';
+  try { D = await decrypt($('#pw').value); }
+  catch(_) { $('#err').textContent = 'Contraseña incorrecta'; return; }
+  $('#lock').style.display = 'none'; $('#app').style.display = 'block'; render(); show('resumen');
+});
+
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const lay = () => ({paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', font:{color:css('--fg')},
+  margin:{l:40,r:10,t:10,b:30}, legend:{orientation:'h',y:-.2}});
+const cfg = {displayModeBar:false, responsive:true};
+
+function kpi(l, v, cls='', extra=''){ return `<div class="card ${cls}"><div class="lbl">${l}</div><div class="val">${v}</div>${extra}</div>`; }
+
+function render(){
+  const k = D.kpis;
+  $('#gen').textContent = 'Actualizado ' + D.generated;
+  $('#kpis').innerHTML = kpi('Dinero libre real', eur(k.free_money), 'hero') + kpi('Efectivo', eur(k.cash))
+    + kpi('Huchas', eur(k.immobilized)) + kpi('Patrimonio neto', eur(k.networth)) + kpi('Liquidez imaginBank', eur(k.bank));
+  $('#catTitle').textContent = 'Gasto de ' + D.month + ' por categoría';
+  $('#buckets').innerHTML = D.buckets.length ? D.buckets.map(b => `<div class="card">
+    <div class="row"><b>${b.name}</b><span class="small">${Math.round(b.progress*100)} %</span></div>
+    <div class="bar"><i style="width:${Math.round(b.progress*100)}%"></i></div>
+    <div class="row small"><span>${eur(b.balance)} inmovilizado</span><span>objetivo ${eur(b.target)}</span></div></div>`).join('')
+    : '<div class="card small">Aún no hay huchas.</div>';
+  $('#pk').innerHTML = kpi('Fondos MyInvestor', eur(k.funds_value), 'hero')
+    + kpi('Aportado', eur(k.funds_cost)) + kpi('Plusvalía', eur(k.funds_pnl), k.funds_pnl>=0?'pos':'neg');
+  $('#funds').innerHTML = D.funds.map(f => `<div class="card"><div class="row"><b>${f.name}</b><b>${eur(f.value)}</b></div>
+    <div class="row small"><span>${f.isin} · ${f.valuation_date||'sin valorar'}</span>
+    <span class="${(f.pnl||0)>=0?'pos':'neg'}">${eur(f.pnl)} (${pct(f.pnl_pct)})</span></div></div>`).join('');
+}
+
+function draw(t){
+  if (t === 'resumen') {
+    if (!D.categories.length) { $('#pCat').innerHTML = '<div class="small" style="padding:20px">Sin gastos este mes.</div>'; return; }
+    Plotly.react('pCat', [{type:'pie', hole:.55, labels:D.categories.map(c=>c.category), values:D.categories.map(c=>c.total),
+      textinfo:'percent', marker:{line:{width:0}}}], {...lay(), margin:{l:5,r:5,t:5,b:5}, legend:{orientation:'h',y:-.1}}, cfg);
+  } else if (t === 'patrimonio' && D.history.length) {
+    const h = D.history, x = h.map(r => r.date);
+    Plotly.react('pHist', [
+      {type:'bar', x, y:h.map(r=>r.liquid), name:'Liquidez', marker:{color:'#4c9be8'}},
+      {type:'bar', x, y:h.map(r=>r.funds), name:'Fondos', marker:{color:css('--acc')}},
+      {type:'scatter', mode:'lines+markers', x, y:h.map(r=>r.networth), name:'Patrimonio', line:{color:css('--fg'),width:3}}
+    ], {...lay(), barmode:'stack'}, cfg);
+  }
+}
+function show(t){
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-'+t));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  window.scrollTo(0,0); draw(t);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.t));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script></body></html>
